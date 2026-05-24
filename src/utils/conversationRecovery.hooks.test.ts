@@ -126,8 +126,12 @@ test('deserializeMessagesWithInterruptDetection preserves thinking blocks for do
     user(id(13), 'follow up'),
   ]
 
-  // Third-party provider (e.g. OpenAI-compatible): thinking blocks are now preserved
-  // so openaiShim.ts can reconstruct reasoning_content downstream.
+  // Generic OpenAI-compatible provider (no preserveReasoningContent):
+  // thinking blocks are stripped to avoid 400 errors on resume.
+  // Explicitly clear env vars that could trigger preserveReasoningContent,
+  // since the host env may have DEEPSEEK/MIMO vars set.
+  delete process.env.OPENAI_BASE_URL
+  delete process.env.OPENAI_MODEL
   mock.module('./model/providers.js', () => ({
     ...realProviders,
     getAPIProvider: () => 'openai',
@@ -140,9 +144,9 @@ test('deserializeMessagesWithInterruptDetection preserves thinking blocks for do
   )
 
   expect(thirdPartyAssistantMessages).toHaveLength(2)
-  // Thinking blocks are preserved for downstream shim to reconstruct reasoning_content
+  // Thinking blocks are stripped since generic OpenAI doesn't advertise
+  // preserveReasoningContent; the shim handles reasoning separately.
   expect(thirdPartyAssistantMessages[0]?.message?.content).toEqual([
-    { type: 'thinking', thinking: 'I am reasoning...' },
     { type: 'text', text: 'Here is my answer.' },
   ])
   // Orphaned thinking-only messages (no text) are still filtered out
