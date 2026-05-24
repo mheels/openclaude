@@ -150,7 +150,32 @@ test('deserializeMessagesWithInterruptDetection preserves thinking blocks for do
     JSON.stringify(thirdPartyAssistantMessages.map(message => message.message?.content)),
   ).not.toContain('only hidden reasoning')
 
-  // Anthropic-native provider: thinking blocks are preserved as expected
+  process.env.OPENAI_MODEL = 'mimo-v2.5-pro'
+  mock.module('./model/providers.js', () => ({
+    ...realProviders,
+    getAPIProvider: () => 'openai',
+  }))
+
+  const mimoModule = await import(`./conversationRecovery.ts?provider=mimo-${Date.now()}`)
+  const mimo = mimoModule.deserializeMessagesWithInterruptDetection(serializedMessages as never[])
+  const mimoAssistantMessages = mimo.messages.filter(
+    message => message.type === 'assistant',
+  )
+
+  expect(mimoAssistantMessages).toHaveLength(2)
+  expect(mimoAssistantMessages[0]?.message?.content).toEqual([
+    { type: 'thinking', thinking: 'I am reasoning...' },
+    { type: 'text', text: 'Here is my answer.' },
+  ])
+  expect(
+    JSON.stringify(mimoAssistantMessages.map(message => message.message?.content)),
+  ).toContain('I am reasoning')
+  expect(
+    JSON.stringify(mimoAssistantMessages.map(message => message.message?.content)),
+  ).not.toContain('only hidden reasoning')
+  delete process.env.OPENAI_MODEL
+
+// Anthropic-native provider: thinking blocks are preserved as expected
   mock.module('./model/providers.js', () => ({
     ...realProviders,
     getAPIProvider: () => 'bedrock',
