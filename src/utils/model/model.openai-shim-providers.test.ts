@@ -352,3 +352,36 @@ test('default helpers do not leak claude-* names to Xiaomi MiMo', async () => {
   }
 })
 
+test('Mistral runtime fallbacks track DEFAULT_MISTRAL_MODEL (drift guard for #1246)', async () => {
+  // When MISTRAL_MODEL is unset, both `getDefaultOpusModel()` and
+  // `getDefaultMainLoopModelSetting()` must read from the shared
+  // `DEFAULT_MISTRAL_MODEL` constant in `providerProfile.ts`, not a
+  // locally hardcoded string. Hardcoded strings drift away from the
+  // provider/profile default the moment that constant moves, and the
+  // earlier #1246 review pass already caught the StartupScreen variant
+  // of this same bug shape.
+  delete process.env.MISTRAL_MODEL
+  process.env.CLAUDE_CODE_USE_MISTRAL = '1'
+
+  const { DEFAULT_MISTRAL_MODEL } = await import('../providerProfile.js')
+  const { getDefaultOpusModel, getDefaultMainLoopModelSetting } =
+    await importFreshModelModule()
+
+  expect(getDefaultOpusModel()).toBe(DEFAULT_MISTRAL_MODEL)
+  expect(getDefaultMainLoopModelSetting()).toBe(DEFAULT_MISTRAL_MODEL)
+})
+
+test('Mistral runtime fallbacks still honour MISTRAL_MODEL override (drift guard for #1246)', async () => {
+  // Sanity: the env-override path must still win over the shared default,
+  // so the drift guard above doesn't accidentally regress the explicit
+  // `MISTRAL_MODEL=...` escape hatch.
+  process.env.CLAUDE_CODE_USE_MISTRAL = '1'
+  process.env.MISTRAL_MODEL = 'mistral-medium-2506'
+
+  const { getDefaultOpusModel, getDefaultMainLoopModelSetting } =
+    await importFreshModelModule()
+
+  expect(getDefaultOpusModel()).toBe('mistral-medium-2506')
+  expect(getDefaultMainLoopModelSetting()).toBe('mistral-medium-2506')
+})
+
