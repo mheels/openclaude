@@ -261,7 +261,7 @@ async function main(): Promise<void> {
     process.exit(buildCode)
   }
 
-  const devCode = await runProcess('node', ['dist/cli.mjs', ...options.passthroughArgs], env)
+  const devCode = await runProcess('node', ['--max-old-space-size=8192', 'dist/cli.mjs', ...options.passthroughArgs], env)
   process.exit(devCode)
 }
 
